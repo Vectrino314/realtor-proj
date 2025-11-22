@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(uuid())
+  email           String   @unique
+  passwordHash    String   @map("password_hash")
+  fullName        String   @map("full_name")
+  businessName    String?  @map("business_name")
+  phoneNumber     String?  @map("phone_number")
+  profilePhotoUrl String?  @map("profile_photo_url")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  settings       Settings?
+  businessHours  BusinessHours[]
+  crmIntegration CrmIntegration?
+  spamSettings   SpamSettings?
+  calls          Call[]
+  billing        Billing?
+  invoices       Invoice[]
+  passwordResets PasswordReset[]
+
+  @@map("users")
+}
+
+model Settings {
+  id                 String   @id @default(uuid())
+  userId             String   @unique @map("user_id")
+  twilioAccountSid   String?  @map("twilio_account_sid")
+  twilioAuthToken    String?  @map("twilio_auth_token")
+  businessPhone      String?  @map("business_phone")
+  timezone           String   @default("America/New_York")
+  smsTemplate        String?  @map("sms_template") @db.Text
+  afterHoursTemplate String?  @map("after_hours_template") @db.Text
+  calendarLink       String?  @map("calendar_link")
+  automationEnabled  Boolean  @default(true) @map("automation_enabled")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("settings")
+}
+
+model BusinessHours {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  dayOfWeek Int      @map("day_of_week") // 0 = Sunday, 6 = Saturday
+  startTime String?  @map("start_time") // HH:MM format
+  endTime   String?  @map("end_time") // HH:MM format
+  isClosed  Boolean  @default(false) @map("is_closed")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dayOfWeek])
+  @@map("business_hours")
+}
+
+enum CrmType {
+  hubspot
+  salesforce
+  gohighlevel
+  googlesheets
+  none
+}
+
+model CrmIntegration {
+  id               String   @id @default(uuid())
+  userId           String   @unique @map("user_id")
+  crmType          CrmType  @default(none) @map("crm_type")
+  apiKey           String?  @map("api_key")
+  additionalConfig Json?    @map("additional_config") @db.JsonB
+  isActive         Boolean  @default(true) @map("is_active")
+  lastTestedAt     DateTime? @map("last_tested_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("crm_integrations")
+}
+
+enum SpamSensitivity {
+  low
+  medium
+  high
+}
+
+model SpamSettings {
+  id                String          @id @default(uuid())
+  userId            String          @unique @map("user_id")
+  sensitivity       SpamSensitivity @default(medium)
+  blockRobocallers  Boolean         @default(true) @map("block_robocallers")
+  blockVoip         Boolean         @default(false) @map("block_voip")
+  blockInternational Boolean        @default(false) @map("block_international")
+  blockLandline     Boolean         @default(false) @map("block_landline")
+  requireMobile     Boolean         @default(false) @map("require_mobile")
+  whitelist         String[]        @default([])
+  blacklist         String[]        @default([])
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("spam_settings")
+}
+
+model Call {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  callerPhone       String   @map("caller_phone")
+  callerName        String?  @map("caller_name")
+  callTimestamp     DateTime @map("call_timestamp")
+  callDuration      Int      @default(0) @map("call_duration")
+  spamScore         Int?     @map("spam_score")
+  isSpam            Boolean? @map("is_spam")
+  spamReason        String?  @map("spam_reason")
+  lineType          String?  @map("line_type")
+  smsSent           Boolean  @default(false) @map("sms_sent")
+  smsSentAt         DateTime? @map("sms_sent_at")
+  smsDeliveryStatus String?  @map("sms_delivery_status")
+  smsMessage        String?  @map("sms_message") @db.Text
+  crmSynced         Boolean  @default(false) @map("crm_synced")
+  crmLeadId         String?  @map("crm_lead_id")
+  notes             String?  @db.Text
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("calls")
+}
+
+enum Plan {
+  basic
+  pro
+  enterprise
+}
+
+model Billing {
+  id                   String   @id @default(uuid())
+  userId               String   @unique @map("user_id")
+  plan                 Plan     @default(basic)
+  smsCountThisMonth    Int      @default(0) @map("sms_count_this_month")
+  totalCostThisMonth   Decimal  @default(0) @map("total_cost_this_month") @db.Decimal(10, 4)
+  stripeCustomerId     String?  @map("stripe_customer_id")
+  stripeSubscriptionId String?  @map("stripe_subscription_id")
+  billingCycleStart    DateTime? @map("billing_cycle_start")
+  billingCycleEnd      DateTime? @map("billing_cycle_end")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("billing")
+}
+
+enum InvoiceStatus {
+  paid
+  pending
+  failed
+}
+
+model Invoice {
+  id              String        @id @default(uuid())
+  userId          String        @map("user_id")
+  invoiceDate     DateTime      @map("invoice_date")
+  amount          Decimal       @db.Decimal(10, 2)
+  status          InvoiceStatus @default(pending)
+  stripeInvoiceId String?       @map("stripe_invoice_id")
+  pdfUrl          String?       @map("pdf_url")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
+}
+
+model PasswordReset {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_resets")
+}
